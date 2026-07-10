@@ -1141,13 +1141,13 @@ let rT;window.addEventListener('resize',function(){clearTimeout(rT);rT=setTimeou
  if(ok()){gate.remove();return;}
  var cards=gate.querySelectorAll('.g-card'), dots=gate.querySelectorAll('.g-dot');
  function show(i){cards.forEach(function(c,j){c.hidden=j!==i;});dots.forEach(function(d,j){d.classList.toggle('on',j<=i);});
-   var c=cards[i], f=c.querySelector('#gAgree')||c.querySelector('.g-next,#gEnter')||c.querySelector('button,input');if(f)f.focus();}
+   var c=cards[i], f=c.querySelector('#gAgree')||c.querySelector('.g-next,#gEnter')||c.querySelector('button,input');if(f){try{f.focus({preventScroll:true});}catch(e){f.focus();}}}
  gate.querySelectorAll('.g-next').forEach(function(b){b.addEventListener('click',function(){show(+b.dataset.next);});});
  gate.querySelectorAll('.g-back').forEach(function(b){b.addEventListener('click',function(){show(+b.dataset.back);});});
  var agree=gate.querySelector('#gAgree'), enter=gate.querySelector('#gEnter');
  agree.addEventListener('change',function(){enter.disabled=!agree.checked;});
  enter.addEventListener('click',function(){try{sessionStorage.setItem(KEY,'1');}catch(e){}gate.remove();});
- show(0);
+ show(0,true);
 })();
 </script>
 </body>
