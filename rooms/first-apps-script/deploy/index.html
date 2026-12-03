@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Interactive Visual</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Source+Sans+3:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ============ THEME: sketch-dark (default) ============ */
+  :root{
+    --accent:#fcd34d;          /* headings, active pin fill */
+    --accent-ink:#d9a521;      /* pin borders */
+    --accent-soft:rgba(251,191,36,0.5);   /* glows */
+    --accent-contrast:#1a1a1a; /* text on accent */
+    --pulse-fill:rgba(251,191,36,0.14);
+    --panel-bg:#1a1a1a;
+    --body-c:#e5e5e5;
+    --muted-c:rgba(229,229,229,0.5);
+    --idle-c:rgba(229,229,229,0.16);
+    --frame-bg:#15120d;
+    --ctl-bg:rgba(20,17,12,0.72);
+    --ctl-border:rgba(251,191,36,0.35);
+    --hairline:rgba(255,255,255,0.08);
+    --field-bg:#111;
+    --wrong:#a03c32;
+    --ok:#7fbf7f;
+    --bad:#d08770;
+    --vignette:rgba(0,0,0,0.5);
+    --serif:'Instrument Serif',Georgia,'Times New Roman',serif;
+    --sans:'Source Sans 3','Helvetica Neue',Arial,sans-serif;
+    --mono:'IBM Plex Mono','Courier New',monospace;
+    --ease:cubic-bezier(0.4,0,0.2,1);
+    --cam:0.85s;
+  }
+  /* ============ THEME: cc-light (Connected Classroom) ============ */
+  body.theme-cc-light{
+    --accent:#1F3B61;
+    --accent-ink:#1F3B61;
+    --accent-soft:rgba(31,59,97,0.35);
+    --accent-contrast:#FFFFFF;
+    --pulse-fill:rgba(31,59,97,0.12);
+    --panel-bg:#FFFFFF;
+    --body-c:#333333;
+    --muted-c:#666666;
+    --idle-c:rgba(31,59,97,0.15);
+    --frame-bg:#D8D3C9;
+    --ctl-bg:rgba(255,255,255,0.85);
+    --ctl-border:rgba(31,59,97,0.4);
+    --hairline:#E0E0E0;
+    --field-bg:#F8F9FA;
+    --wrong:#a03c32;
+    --ok:#27ae60;
+    --bad:#c0563f;
+    --vignette:rgba(60,55,45,0.18);
+  }
+  body.theme-cc-light .ctl{color:var(--accent);}
+  body.theme-cc-light .pin:focus-visible .disc,
+  body.theme-cc-light .ctl:focus-visible,
+  body.theme-cc-light .toggle button:focus-visible,
+  body.theme-cc-light .dot:focus-visible,
+  body.theme-cc-light .action-btn:focus-visible{outline-color:#FFC800;}
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;background:var(--frame-bg);}
+  body{font-family:var(--sans);color:var(--body-c);overflow:hidden;-webkit-tap-highlight-color:transparent;}
+  button{touch-action:manipulation;}
+
+  .app{display:grid;grid-template-columns:2fr 1fr;height:100vh;height:100dvh;width:100%;}
+
+  /* ================= LEFT: stage ================= */
+  .viewport{position:relative;overflow:hidden;background:var(--frame-bg);}
+  .viewport::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:5;
+    box-shadow:inset 0 0 120px 20px var(--vignette);}
+  .stage{position:absolute;left:0;top:0;transform-origin:0 0;
+    transition:transform var(--cam) var(--ease);will-change:transform;--s:1;}
+  .stage img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;}
+
+  /* ---- pins (shared) ---- */
+  .pin{position:absolute;padding:0;border:0;cursor:pointer;background:transparent;z-index:3;
+    transform:translate(-50%,-50%) scale(calc(1/var(--s)));
+    transition:transform var(--cam) var(--ease), opacity 0.3s ease;}
+  .pin::before{content:"";position:absolute;inset:-9px;border-radius:50%;} /* touch hit area */
+  .pin:focus-visible{outline:none;}
+  .pin:focus-visible .disc{outline:2px solid var(--accent);outline-offset:2px;}
+  .pin.wrong .disc{animation:shake 0.4s ease;background:var(--wrong);color:#fff;}
+  @keyframes shake{0%,100%{transform:translateX(0);}25%{transform:translateX(-4px);}75%{transform:translateX(4px);}}
+  .app.pins-hidden .pin{opacity:0;pointer-events:none;}
+  .app.building .pin{pointer-events:none;opacity:0.45;}
+  .app.building .pin .disc{animation:none;}
+
+  /* ---- pin style: numbered ---- */
+  .pins-numbered .pin{width:30px;height:30px;}
+  .pins-numbered .pin .disc{position:absolute;inset:0;border-radius:50%;
+    background:rgba(20,18,12,0.82);border:1.5px solid var(--accent-ink);
+    color:var(--accent);font-family:var(--mono);font-size:12px;font-weight:600;
+    display:flex;align-items:center;justify-content:center;
+    box-shadow:0 1px 6px rgba(0,0,0,0.35);
+    transition:background 0.2s ease, box-shadow 0.2s ease;
+    animation:pinPulse 3.6s var(--ease) infinite;}
+  body.theme-cc-light .pins-numbered .pin .disc{background:rgba(255,255,255,0.88);}
+  .pins-numbered .pin:hover .disc{background:var(--accent);color:var(--accent-contrast);
+    box-shadow:0 0 16px var(--accent-soft);animation:none;}
+  .pins-numbered .pin.active .disc{background:var(--accent);color:var(--accent-contrast);
+    animation:none;box-shadow:0 0 18px var(--accent-soft);}
+  .pins-numbered .pin.visited:not(.active) .disc{border-style:dashed;opacity:0.85;}
+
+  /* ---- pin style: pulse (unnumbered translucent circle) ---- */
+  .pins-pulse .pin{width:36px;height:36px;}
+  .pins-pulse .pin .disc{position:absolute;inset:0;border-radius:50%;
+    background:var(--pulse-fill);border:2px solid var(--accent-soft);
+    transition:background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    animation:pinPulse 3s var(--ease) infinite;}
+  .pins-pulse .pin:hover .disc{background:var(--accent-soft);border-color:var(--accent);
+    box-shadow:0 0 14px var(--accent-soft);animation:none;}
+  .pins-pulse .pin.active .disc{background:var(--accent-soft);border-color:var(--accent);
+    box-shadow:0 0 0 4px var(--pulse-fill),0 0 16px var(--accent-soft);animation:none;}
+  .pins-pulse .pin.visited:not(.active) .disc{animation:none;border-style:dashed;opacity:0.75;}
+  @keyframes pinPulse{
+    0%,100%{box-shadow:0 0 0 0 var(--accent-soft);}
+    50%{box-shadow:0 0 0 9px rgba(0,0,0,0);}
+  }
+  .pin:nth-child(2n) .disc{animation-delay:1s;}
+  .pin:nth-child(3n) .disc{animation-delay:2s;}
+
+  /* ---- stage controls ---- */
+  .ctl{position:absolute;z-index:6;font-family:var(--mono);font-size:11px;font-weight:600;
+    letter-spacing:0.12em;text-transform:uppercase;color:var(--accent);
+    background:var(--ctl-bg);border:1px solid var(--ctl-border);
+    padding:9px 13px;border-radius:3px;cursor:pointer;backdrop-filter:blur(4px);
+    transition:opacity 0.35s ease,background 0.2s ease,transform 0.35s ease;}
+  .ctl:hover{background:var(--pulse-fill);}
+  .ctl:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+  #resetBtn{top:16px;right:16px;opacity:0;transform:translateY(-4px);pointer-events:none;}
+  .app.zoomed #resetBtn{opacity:1;transform:translateY(0);pointer-events:auto;}
+  #pinsBtn{top:16px;left:16px;}
+  .nav{top:50%;transform:translateY(-50%);font-size:16px;padding:12px 14px;opacity:0;pointer-events:none;}
+  #prevBtn{left:16px;} #nextBtn{right:16px;top:auto;bottom:50%;transform:translateY(50%);}
+  .app.zoomed .nav{opacity:1;pointer-events:auto;}
+  .app.mode-find .nav,.app.mode-find #resetBtn{opacity:0;pointer-events:none;}
+
+  .progress{position:absolute;left:0;bottom:0;height:3px;width:100%;z-index:6;
+    background:var(--hairline);opacity:0;transition:opacity 0.3s ease;}
+  .progress .bar{height:100%;width:0;background:var(--accent);}
+  .app.mode-tour .progress{opacity:1;}
+
+  /* ================= RIGHT: panel ================= */
+  .panel{background:var(--panel-bg);display:flex;flex-direction:column;min-height:0;min-width:0;
+    padding:40px 38px 26px;position:relative;overflow-y:auto;
+    box-shadow:inset 22px 0 40px -30px rgba(0,0,0,0.35);}
+  .kicker{font-family:var(--mono);font-size:10.5px;font-weight:500;letter-spacing:0.22em;
+    text-transform:uppercase;color:var(--accent);opacity:0.85;margin:0;
+    display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}
+  .counter{color:var(--muted-c);font-weight:400;letter-spacing:0.14em;}
+
+  .narrative{margin:0;padding:26px 0;transition:opacity 0.32s ease;opacity:1;}
+  .narrative.fade{opacity:0;}
+  .narrative h2{font-family:var(--serif);font-weight:400;color:var(--accent);
+    font-size:2.1rem;line-height:1.1;margin:0 0 16px;letter-spacing:0.01em;}
+  .narrative p{font-size:1.05rem;line-height:1.7;margin:0;color:var(--body-c);}
+  .narrative .lede{color:var(--muted-c);font-style:italic;}
+  .narrative .go-deeper{display:inline-block;margin-top:16px;font-family:var(--mono);
+    font-size:11px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;
+    color:var(--accent);text-decoration:none;border-bottom:2px solid var(--accent-soft);
+    padding-bottom:2px;}
+  .narrative .go-deeper:hover{border-bottom-color:var(--accent);}
+  .narrative .step-status{font-family:var(--mono);font-size:11px;letter-spacing:0.12em;
+    text-transform:uppercase;margin-bottom:12px;color:var(--muted-c);}
+  .narrative .step-status.good{color:var(--ok);}
+  .narrative .step-status.bad{color:var(--bad);}
+  .action-btn{margin-top:20px;font-family:var(--mono);font-size:11px;font-weight:600;
+    letter-spacing:0.12em;text-transform:uppercase;color:var(--accent-contrast);
+    background:var(--accent);border:0;border-radius:3px;padding:12px 22px;cursor:pointer;display:none;}
+  .action-btn:hover{filter:brightness(1.08);}
+  .action-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+  .dots{display:flex;gap:11px;flex-wrap:wrap;margin:auto 0 18px;padding-top:10px;}
+  .dot{width:11px;height:11px;border-radius:50%;padding:0;border:0;cursor:pointer;
+    background:var(--idle-c);
+    transition:background 0.3s ease,transform 0.2s ease,box-shadow 0.3s ease;}
+  .dot:hover{transform:scale(1.25);background:var(--accent-soft);}
+  .dot.visited{background:var(--accent);}
+  .dot.active{box-shadow:0 0 0 2px var(--accent-soft);transform:scale(1.25);}
+  .dot:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+  .app.mode-find .dots{pointer-events:none;opacity:0.5;}
+
+  .controls{display:flex;align-items:center;justify-content:space-between;gap:14px;
+    border-top:1px solid var(--hairline);padding-top:18px;flex-wrap:wrap;}
+  .toggle{display:inline-flex;border:1px solid var(--ctl-border);border-radius:3px;overflow:hidden;flex-wrap:wrap;}
+  .toggle button{font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:0.08em;
+    text-transform:uppercase;color:var(--muted-c);background:transparent;border:0;
+    padding:9px 14px;cursor:pointer;transition:background 0.2s ease,color 0.2s ease;}
+  .toggle button.on{background:var(--accent);color:var(--accent-contrast);}
+  .toggle button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+  #pauseBtn{display:none;font-family:var(--mono);font-size:11px;font-weight:600;
+    letter-spacing:0.1em;text-transform:uppercase;color:var(--accent);background:transparent;
+    border:1px solid var(--ctl-border);border-radius:3px;padding:9px 14px;cursor:pointer;}
+  .app.mode-tour #pauseBtn{display:inline-block;}
+  #pauseBtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+  #hint{font-family:var(--mono);font-size:10px;letter-spacing:0.08em;color:var(--muted-c);text-transform:uppercase;}
+
+  /* ================= builder ================= */
+  .builder{display:none;flex-direction:column;gap:12px;overflow-y:auto;padding:8px 0;}
+  .app.building .builder{display:flex;}
+  .app.building .narrative,.app.building .dots,.app.building .controls{display:none;}
+  .builder label{font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:0.1em;
+    text-transform:uppercase;color:var(--accent);opacity:0.85;display:block;margin-bottom:4px;}
+  .builder input[type=text],.builder textarea{width:100%;background:var(--field-bg);color:var(--body-c);
+    border:1px solid var(--hairline);border-radius:3px;padding:8px 10px;
+    font-family:var(--sans);font-size:0.9rem;}
+  .builder textarea{min-height:70px;resize:vertical;}
+  .builder .row{display:flex;gap:10px;}
+  .builder .row > div{flex:1;}
+  .builder input[type=range]{width:100%;accent-color:var(--accent);}
+  .builder .btns{display:flex;gap:8px;flex-wrap:wrap;}
+  .builder button{font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:0.08em;
+    text-transform:uppercase;border-radius:3px;padding:9px 13px;cursor:pointer;border:0;}
+  .builder .primary{background:var(--accent);color:var(--accent-contrast);}
+  .builder .ghost{background:transparent;color:var(--accent);border:1px solid var(--ctl-border);}
+  .builder .spot-list{display:flex;flex-direction:column;gap:4px;max-height:150px;overflow-y:auto;}
+  .builder .spot-row{display:flex;align-items:center;gap:8px;font-family:var(--mono);
+    font-size:11px;color:var(--body-c);background:var(--field-bg);border:1px solid var(--hairline);
+    border-radius:3px;padding:6px 8px;}
+  .builder .spot-row span{flex:1;cursor:pointer;}
+  .builder .spot-row button{padding:3px 8px;background:transparent;color:var(--bad);border:0;font-size:12px;}
+  .builder textarea.out{font-family:var(--mono);font-size:10px;min-height:110px;}
+  .builder .hint-text{font-size:0.8rem;color:var(--muted-c);line-height:1.5;}
+  #crosshair{position:absolute;width:14px;height:14px;border:2px solid #6fc3df;border-radius:50%;
+    transform:translate(-50%,-50%) scale(calc(1/var(--s)));pointer-events:none;z-index:4;display:none;}
+  #frameRect{position:absolute;border:1.5px dashed #6fc3df;background:rgba(111,195,223,0.08);
+    pointer-events:none;z-index:4;display:none;}
+
+  /* ================= deep-dive layers ================= */
+  .deep-btn{display:inline-flex;align-items:center;gap:8px;margin-top:18px;
+    font-family:var(--mono);font-size:0.7rem;font-weight:600;letter-spacing:0.1em;
+    text-transform:uppercase;color:var(--accent);background:transparent;
+    border:2px solid var(--accent);border-radius:3px;padding:11px 16px;cursor:pointer;
+    transition:background 0.2s ease,color 0.2s ease;}
+  .deep-btn:hover{background:var(--accent);color:var(--accent-contrast);}
+  .deep-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+
+  /* inline tabs */
+  .tabs{margin-top:16px;border:1px solid var(--hairline);background:var(--field-bg);}
+  .tabs .tab-nav{display:flex;border-bottom:1px solid var(--hairline);flex-wrap:wrap;}
+  .tabs .tab-nav button{flex:1;font-family:var(--mono);font-size:0.68rem;font-weight:600;
+    letter-spacing:0.08em;text-transform:uppercase;color:var(--muted-c);background:transparent;
+    border:0;border-bottom:3px solid transparent;padding:11px 8px;cursor:pointer;}
+  .tabs .tab-nav button.on{color:var(--accent);border-bottom-color:var(--accent);}
+  .tabs .tab-body{padding:16px 18px;}
+  .tabs .tab-body h5{font-family:var(--serif);font-weight:400;font-size:1.15rem;margin:0 0 8px;color:var(--accent);}
+  .tabs .tab-body p{font-size:0.92rem;margin:0 0 10px;}
+  .tabs .tab-body ul{margin:0;padding-left:18px;font-size:0.88rem;color:var(--muted-c);}
+  .tabs .tab-body li{margin-bottom:5px;}
+
+  /* spiral notebook overlay */
+  .fb-overlay{display:none;position:fixed;inset:0;background:rgba(13,17,23,0.6);z-index:60;
+    align-items:center;justify-content:center;padding:20px;}
+  .fb-overlay.active{display:flex;}
+  .nb{width:min(620px,95vw);}
+  .nb-tabs{display:flex;gap:5px;padding-left:64px;flex-wrap:wrap;}
+  .nb-tab{font-family:var(--mono);font-size:0.66rem;font-weight:600;letter-spacing:0.08em;
+    text-transform:uppercase;color:var(--muted-c);background:var(--field-bg);
+    border:1px solid var(--hairline);border-bottom:0;border-radius:3px 3px 0 0;
+    padding:9px 13px;cursor:pointer;transition:background 0.15s ease,color 0.15s ease;}
+  .nb-tab.on{background:var(--accent);border-color:var(--accent);color:var(--accent-contrast);}
+  .nb-tab.done:not(.on){color:var(--accent);}
+  .nb-tab:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+  .nb-paper{position:relative;background:var(--panel-bg);border:1px solid var(--hairline);
+    box-shadow:0 12px 40px rgba(0,0,0,0.3);padding:30px 34px 22px 76px;min-height:360px;
+    display:flex;flex-direction:column;
+    background-image:repeating-linear-gradient(to bottom,transparent 0 29px,rgba(120,140,170,0.14) 29px 30px);
+    background-position:0 6px;}
+  .nb-paper::before{ /* punched-hole column */
+    content:"";position:absolute;left:34px;top:0;bottom:0;width:14px;
+    background-image:radial-gradient(circle at 7px 15px,rgba(90,100,120,0.28) 4.5px,transparent 5.5px);
+    background-size:14px 34px;background-repeat:repeat-y;background-position:0 12px;}
+  .nb-paper::after{ /* margin rule */
+    content:"";position:absolute;left:62px;top:0;bottom:0;width:1px;background:rgba(200,90,90,0.28);}
+  .nb-spiral{position:absolute;left:-13px;top:14px;bottom:14px;width:40px;
+    display:flex;flex-direction:column;justify-content:space-between;pointer-events:none;}
+  .nb-spiral i{display:block;height:13px;width:40px;border:2.5px solid #8b95a5;border-radius:50%;
+    background:linear-gradient(#ffffff,#d9dee6);box-shadow:0 1px 2px rgba(0,0,0,0.18);}
+  .nb-body{position:relative;flex:1;transition:opacity 0.18s ease,transform 0.18s ease;}
+  .nb-body.swap{opacity:0;transform:translateY(6px);}
+  .nb-body .fb-kicker{font-family:var(--mono);font-size:0.66rem;font-weight:600;
+    letter-spacing:0.14em;text-transform:uppercase;color:var(--accent);opacity:0.85;margin-bottom:10px;}
+  .nb-body h4{font-family:var(--serif);font-weight:400;font-size:1.55rem;line-height:1.15;
+    color:var(--accent);margin:0 0 12px;}
+  .nb-body p{font-size:0.96rem;margin:0 0 12px;color:var(--body-c);}
+  .nb-body .fb-example{border-left:3px solid var(--accent);background:var(--field-bg);
+    padding:12px 14px;font-size:0.9rem;font-style:italic;color:var(--muted-c);}
+  .nb-body pre.fb-template{font-family:var(--sans);font-size:0.9rem;background:var(--field-bg);
+    border:1px solid var(--hairline);padding:14px;white-space:pre-wrap;margin:0 0 12px;line-height:1.6;}
+  .fb-foot{display:flex;justify-content:space-between;align-items:center;margin-top:auto;padding-top:16px;position:relative;}
+  .fb-foot .fb-count{font-family:var(--mono);font-size:0.68rem;letter-spacing:0.1em;
+    text-transform:uppercase;color:var(--muted-c);}
+  .fb-foot .fb-nav{display:flex;gap:8px;}
+  .fb-foot button{font-family:var(--mono);font-size:0.68rem;font-weight:600;
+    letter-spacing:0.1em;text-transform:uppercase;border-radius:3px;padding:9px 14px;cursor:pointer;}
+  .fb-foot .fb-btn{color:var(--accent-contrast);background:var(--accent);border:0;}
+  .fb-foot .fb-btn:disabled{opacity:0.45;cursor:default;}
+  .fb-foot .fb-ghost{color:var(--accent);background:transparent;border:1px solid var(--ctl-border);}
+  .fb-close{position:absolute;top:-34px;right:0;font-family:var(--mono);font-size:0.66rem;
+    font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#fff;
+    background:transparent;border:0;cursor:pointer;padding:6px;}
+  .nb-wrap{position:relative;}
+  /* ================= responsive / motion ================= */
+  @media (max-width:840px){
+    body{overflow:auto;}
+    .app{grid-template-columns:1fr;height:auto;min-height:100vh;min-height:100dvh;}
+    .viewport{position:sticky;top:0;z-index:10;height:46vh;height:46dvh;min-height:300px;
+      box-shadow:0 6px 18px rgba(0,0,0,0.22);}
+    .panel{padding:28px 22px 22px;min-height:54vh;min-height:54dvh;overflow:visible;}
+    .narrative h2{font-size:1.8rem;}
+  }
+  @media (pointer:coarse){
+    .pins-pulse .pin{width:42px;height:42px;}
+    .pins-numbered .pin{width:36px;height:36px;}
+  }
+  @media (prefers-reduced-motion:reduce){
+    :root{--cam:0.15s;}
+    .pin .disc{animation:none !important;}
+  }
+</style>
+
+<style id="cc-extensions">
+/* 2026-07 canonized extensions: labeled yellow markers, back link, disclaimer gate */
+.pin .pin-label{position:absolute;left:50%;top:calc(100% + 7px);transform:translateX(-50%);
+  background:#FFC800;color:#1F3B61;font-family:var(--mono);font-size:11px;font-weight:600;
+  letter-spacing:0.4px;padding:3px 9px;border-radius:3px;white-space:nowrap;pointer-events:none;}
+body.pin-accent-yellow .pin .disc{background:#FFC800 !important;border-color:#1F3B61;color:#1F3B61;}
+body.pin-accent-yellow .pin.visited .disc{background:rgba(255,200,0,0.55) !important;}
+body.pin-accent-yellow .pin .disc::after{border-color:rgba(255,200,0,0.65);}
+.back-link{font-family:var(--mono);font-size:12px;color:var(--accent);text-decoration:none;
+  margin-right:12px;border:1px solid var(--ctl-border);padding:3px 8px;border-radius:3px;}
+.back-link:hover{background:rgba(31,59,97,0.06);}
+#ccGate{position:fixed;inset:0;z-index:9999;background:#D8D3C9;display:flex;align-items:center;justify-content:center;padding:20px;}
+#ccGate .g-frame{background:#FFFFFF;max-width:620px;width:100%;border-radius:3px;border:1px solid #E0E0E0;
+  box-shadow:0 12px 40px rgba(31,59,97,0.18);padding:38px 40px 26px;font-family:var(--sans);color:#333333;}
+#ccGate .g-kicker{font-family:var(--mono);font-size:12px;letter-spacing:2px;color:#666666;margin-bottom:10px;}
+#ccGate h2{font-family:var(--serif);font-weight:400;font-size:30px;color:#1F3B61;margin:0 0 12px;}
+#ccGate p{font-size:17px;line-height:1.55;margin:0 0 22px;}
+#ccGate .g-btn{background:#1F3B61;color:#FFFFFF;border:none;border-radius:3px;padding:11px 22px;font-size:15px;cursor:pointer;font-family:inherit;}
+#ccGate .g-btn:disabled{opacity:0.35;cursor:not-allowed;}
+#ccGate .g-btn:focus-visible{outline:3px solid #FFC800;outline-offset:2px;}
+#ccGate .g-nav{display:flex;gap:10px;align-items:center;}
+#ccGate .g-back{background:#FFFFFF;color:#1F3B61;border:1px solid rgba(31,59,97,0.4);}
+#ccGate .g-back:hover{background:rgba(31,59,97,0.06);}
+#ccGate .g-check{display:flex;gap:10px;align-items:flex-start;font-size:15px;line-height:1.45;margin-bottom:18px;cursor:pointer;}
+#ccGate .g-check input{margin-top:3px;width:17px;height:17px;accent-color:#1F3B61;}
+#ccGate .g-dots{display:flex;gap:8px;justify-content:center;margin-top:22px;}
+#ccGate .g-dot{width:9px;height:9px;border-radius:50%;background:rgba(31,59,97,0.18);}
+#ccGate .g-dot.on{background:#FFC800;}
+@media (prefers-reduced-motion:no-preference){#ccGate .g-card{animation:gfade .3s ease;}@keyframes gfade{from{opacity:0;transform:translateX(14px);}to{opacity:1;transform:none;}}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="viewport" id="viewport">
+    <div class="stage" id="stage">
+      <img id="roomImg" src="" alt="" draggable="false">
+      <div id="crosshair"></div>
+      <div id="frameRect"></div>
+    </div>
+    <button class="ctl" id="pinsBtn" type="button" aria-pressed="true">Pins on</button>
+    <button class="ctl" id="resetBtn" type="button">&#8592; Reset view</button>
+    <button class="ctl nav" id="prevBtn" type="button" aria-label="Previous">&#8249;</button>
+    <button class="ctl nav" id="nextBtn" type="button" aria-label="Next">&#8250;</button>
+    <div class="progress"><div class="bar" id="tourBar"></div></div>
+  </div>
+
+  <aside class="panel">
+    <div class="kicker"><span id="roomTitle"></span><span class="counter" id="counter"></span></div>
+
+    <div class="narrative" id="narrative" aria-live="polite">
+      <div class="step-status" id="stepStatus" style="display:none;"></div>
+      <h2 id="nTitle"></h2>
+      <p id="nText" class="lede"></p>
+      <a id="goDeeper" class="go-deeper" href="#" target="_blank" rel="noopener" style="display:none;"></a>
+      <div id="extraHost"></div>
+      <button class="action-btn" id="actionBtn" type="button"></button>
+    </div>
+
+    <div class="builder" id="builder">
+      <div class="hint-text">Click the image to place a pin center. Adjust the frame, fill the fields, then Add. Export when done.</div>
+      <div class="row">
+        <div><label for="bId">id</label><input type="text" id="bId"></div>
+        <div><label for="bTitle">title</label><input type="text" id="bTitle"></div>
+      </div>
+      <div><label for="bText">narrative text</label><textarea id="bText"></textarea></div>
+      <div><label for="bFind">find prompt (optional)</label><input type="text" id="bFind"></div>
+      <div><label for="bLink">link url (optional)</label><input type="text" id="bLink"></div>
+      <div class="row">
+        <div><label for="bW">frame width % (<span id="bWv">40</span>)</label><input type="range" id="bW" min="8" max="100" value="40"></div>
+        <div><label for="bH">frame height % (<span id="bHv">40</span>)</label><input type="range" id="bH" min="8" max="100" value="40"></div>
+      </div>
+      <div class="btns">
+        <button class="primary" id="bAdd" type="button">Add spot</button>
+        <button class="ghost" id="bTest" type="button">Test zoom</button>
+        <button class="ghost" id="bReset" type="button">Reset view</button>
+      </div>
+      <div class="spot-list" id="bList"></div>
+      <div><label for="bOut">config json</label><textarea class="out" id="bOut" readonly></textarea></div>
+      <div class="btns"><button class="ghost" id="bCopy" type="button">Copy json</button></div>
+    </div>
+
+    <div class="dots" id="dots" aria-label="Points"></div>
+
+    <div class="controls">
+      <div class="toggle" role="group" aria-label="Mode" id="modeToggle"></div>
+      <button id="pauseBtn" type="button">Pause</button>
+      <span id="hint"></span>
+    </div>
+  </aside>
+</div>
+
+<div class="fb-overlay" id="fbOverlay" role="dialog" aria-modal="true" aria-label="Deep dive">
+  <div class="nb nb-wrap">
+    <button class="fb-close" id="fbClose" type="button" aria-label="Close">&#10005; Close</button>
+    <div class="nb-tabs" id="nbTabs"></div>
+    <div class="nb-paper">
+      <div class="nb-spiral" id="nbSpiral"></div>
+      <div class="nb-body" id="fbPage"></div>
+    </div>
+  </div>
+</div>
+
+<script id="room-config" type="application/json">
+{
+ "theme": "cc-light",
+ "pinAccent": "yellow",
+ "modes": [
+  "explore",
+  "walk"
+ ],
+ "walkLabel": "Walk me through it",
+ "advanceLabel": "Ready to move on",
+ "finishLabel": "Finish",
+ "maxZoom": 4,
+ "title": "Your First Apps Script · Deploy",
+ "pinStyle": "numbered",
+ "image": "room.jpg",
+ "imageAlt": "Screenshots for the Deploy stage: Give it an address; Choose Web app; The two settings that decide who can use it; What the other choices mean; Your app has an address; It works",
+ "welcomeTitle": "Deploy.",
+ "welcomeText": "Give the tool a web address and decide who may open it. Only myself is the default. Tap a numbered circle to zoom in on that point, in any order, or choose Walk me through it to take them in sequence.",
+ "completionTitle": "That is deploy.",
+ "completionText": "Go back to the full view to pick another stage, or follow the link on the last point to the next one.",
+ "exploreHint": "Tap a number",
+ "backHref": "../",
+ "gateGuard": "../",
+ "spots": [
+  {
+   "id": "s13-1",
+   "x": 19.55,
+   "y": 14.33,
+   "frame": {
+    "w": 13.7,
+    "h": 17.0
+   },
+   "title": "Give it an address",
+   "text": "Deploying turns the project into a page with its own web address. Deploy, then New deployment.",
+   "find": null,
+   "link": null
+  },
+  {
+   "id": "s14-1",
+   "x": 40.55,
+   "y": 13.26,
+   "frame": {
+    "w": 20.1,
+    "h": 26.6
+   },
+   "title": "Choose Web app",
+   "text": "The gear beside Select type.",
+   "find": null,
+   "link": null
+  },
+  {
+   "id": "s14-2",
+   "x": 45.88,
+   "y": 16.35,
+   "frame": {
+    "w": 20.1,
+    "h": 26.6
+   },
+   "title": "Choose Web app",
+   "text": "Web app.",
+   "find": null,
+   "link": null
+  },
+  {
+   "id": "s15-1",
+   "x": 79.78,
+   "y": 25.49,
+   "frame": {
+    "w": 20.1,
+    "h": 23.9
+   },
+   "title": "The two settings that decide who can use it",
+   "text": "These two boxes matter more than anything in the code. Execute as: Me. The app runs with your account and your permissions, whoever opens it.",
+   "find": null,
+   "link": null
+  },
+  {
+   "id": "s15-2",
+   "x": 81.0,
+   "y": 33.64,
+   "frame": {
+    "w": 20.1,
+    "h": 23.9
+   },
+   "title": "The two settings that decide who can use it",
+   "text": "Who has access: Only myself. Keep this as your default. The app opens for you, signed in, and for nobody else.",
+   "find": null,
+   "link": null
+  },
+  {
+   "id": "s16-1",
+   "x": 20.64,
+   "y": 64.95,
+   "frame": {
+    "w": 17.4,
+    "h": 20.0
+   },
+   "title": "What the other choices mean",
+   "text": "Because the app runs as you, every step wider lets more people act through your account. Open it up only when you have a reason, and only after you have read what the code can do. Your school may hide some of these choices. Only myself: you, signed in. The default.",
+   "find": null,
+   "link": null
+  },
+  {
+   "id": "s16-2",
+   "x": 20.64,
+   "y": 68.59,
+   "frame": {
+    "w": 17.4,
+    "h": 20.0
+   },
+   "title": "What the other choices mean",
+   "text": "Anyone within your school: anyone signed in to an account in your school’s Google Workspace.",
+   "find": null,
+   "link": null
+  },
+  {
+   "id": "s16-3",
+   "x": 20.64,
+   "y": 72.22,
+   "frame": {
+    "w": 17.4,
+    "h": 20.0
+   },
+   "title": "What the other choices mean",
+   "text": "Anyone with Google account: any signed-in Google user who has the link.",
+   "find": null,
+   "link": null
+  },
+  {
+   "id": "s16-4",
+   "x": 20.64,
+   "y": 75.86,
+   "frame": {
+    "w": 17.4,
+    "h": 20.0
+   },
+   "title": "What the other choices mean",
+   "text": "Anyone: any person with the link, with no sign-in at all.",
+   "find": null,
+   "link": null
+  },
+  {
+   "id": "s18-1",
+   "x": 37.2,
+   "y": 77.91,
+   "frame": {
+    "w": 20.1,
+    "h": 26.7
+   },
+   "title": "Your app has an address",
+   "text": "Press Deploy and Google gives you the address. The web app URL. Copy it and open it in a new tab. Treat it like a key to something that runs as you.",
+   "find": null,
+   "link": null
+  },
+  {
+   "id": "s19-1",
+   "x": 77.34,
+   "y": 58.19,
+   "frame": {
+    "w": 20.1,
+    "h": 18.2
+   },
+   "title": "It works",
+   "text": "The page the AI wrote, running at its own address. Google puts this banner on every Apps Script web app. It is normal.",
+   "find": null,
+   "link": {
+    "label": "Next: Change it",
+    "url": "../change/"
+   }
+  }
+ ]
+}
+</script>
+
+<script>
+(function(){
+"use strict";
+const CONFIG = JSON.parse(document.getElementById('room-config').textContent);
+const SPOTS = CONFIG.spots;
+const MODES = CONFIG.modes && CONFIG.modes.length ? CONFIG.modes : ['explore','tour','find'];
+const MODE_LABELS = {
+  explore: CONFIG.exploreLabel || 'Explore',
+  tour: CONFIG.tourLabel || 'Tour',
+  walk: CONFIG.walkLabel || 'Walk me through it',
+  find: CONFIG.findLabel || 'Find'
+};
+
+// theme + pin style
+document.body.classList.add('theme-' + (CONFIG.theme || 'sketch-dark'));
+document.getElementById('app').classList.add('pins-' + (CONFIG.pinStyle || 'numbered'));
+if(CONFIG.pinAccent==='yellow'){document.body.classList.add('pin-accent-yellow');}
+if(CONFIG.backHref){(function(){var k=document.querySelector('.panel .kicker');if(k){var a=document.createElement('a');a.href=CONFIG.backHref;a.className='back-link';a.textContent='\u2190 Full view';k.insertBefore(a,k.firstChild);}})();}
+
+// ---------- element refs ----------
+const app=document.getElementById('app'), viewport=document.getElementById('viewport'),
+stage=document.getElementById('stage'), img=document.getElementById('roomImg'),
+resetBtn=document.getElementById('resetBtn'), pinsBtn=document.getElementById('pinsBtn'),
+prevBtn=document.getElementById('prevBtn'), nextBtn=document.getElementById('nextBtn'),
+tourBar=document.getElementById('tourBar'),
+nWrap=document.getElementById('narrative'), nTitle=document.getElementById('nTitle'),
+nText=document.getElementById('nText'), goDeeper=document.getElementById('goDeeper'),
+stepStatus=document.getElementById('stepStatus'), actionBtn=document.getElementById('actionBtn'),
+extraHost=document.getElementById('extraHost'),
+fbOverlay=document.getElementById('fbOverlay'), fbPage=document.getElementById('fbPage'),
+dotsWrap=document.getElementById('dots'), counter=document.getElementById('counter'),
+hint=document.getElementById('hint'), pauseBtn=document.getElementById('pauseBtn'),
+modeToggle=document.getElementById('modeToggle');
+
+document.getElementById('roomTitle').textContent = CONFIG.title;
+document.title = CONFIG.title;
+img.alt = CONFIG.imageAlt || CONFIG.title;
+
+// ---------- state ----------
+const state={
+  mode:'explore', activeIdx:-1, visited:new Set(),
+  layout:{W:0,H:0,ox:0,oy:0,Vw:0,Vh:0},
+  tour:{idx:-1,timer:null,paused:false,startTs:0,dur:0,remaining:0},
+  walk:{idx:0},
+  find:{order:[],pos:0,solved:false},
+  building:false
+};
+
+// ---------- mode buttons ----------
+const modeBtns={};
+MODES.forEach(function(m){
+  const b=document.createElement('button');
+  b.type='button';b.textContent=MODE_LABELS[m];
+  b.addEventListener('click',function(){switchMode(m);});
+  modeToggle.appendChild(b);modeBtns[m]=b;
+});
+
+// ---------- layout & camera ----------
+function computeLayout(){
+  const Vw=viewport.clientWidth, Vh=viewport.clientHeight;
+  const ar=img.naturalWidth/img.naturalHeight;
+  let W=Vw, H=W/ar;
+  if(H>Vh){H=Vh;W=H*ar;}
+  state.layout={W,H,ox:(Vw-W)/2,oy:(Vh-H)/2,Vw,Vh};
+  stage.style.width=W+'px'; stage.style.height=H+'px';
+  if(state.activeIdx>=0){applyCamera(SPOTS[state.activeIdx]);}
+  else{applyReset();}
+}
+function applyCamera(spot){
+  const L=state.layout;
+  const fw=((spot.frame&&spot.frame.w)||40)/100*L.W;
+  const fh=((spot.frame&&spot.frame.h)||40)/100*L.H;
+  let s=Math.min(L.Vw/fw,L.Vh/fh)*0.92;
+  s=Math.max(1.05,Math.min(s,CONFIG.maxZoom||5));
+  const tx=L.Vw/2-(spot.x/100*L.W)*s;
+  const ty=L.Vh/2-(spot.y/100*L.H)*s;
+  stage.style.transform='translate('+tx+'px,'+ty+'px) scale('+s+')';
+  stage.style.setProperty('--s',s);
+  app.classList.add('zoomed');
+}
+function applyReset(){
+  const L=state.layout;
+  stage.style.transform='translate('+L.ox+'px,'+L.oy+'px) scale(1)';
+  stage.style.setProperty('--s',1);
+  app.classList.remove('zoomed');
+}
+
+// ---------- narrative ----------
+function setNarrative(title,text,opts){
+  opts=opts||{};
+  nWrap.classList.add('fade');
+  setTimeout(function(){
+    nTitle.textContent=title;
+    nText.textContent=text;
+    nText.classList.toggle('lede',!!opts.lede);
+    if(opts.link&&opts.link.url){
+      goDeeper.href=opts.link.url;
+      if(!/^https?:/i.test(opts.link.url)){goDeeper.target='_self';goDeeper.removeAttribute('rel');}else{goDeeper.target='_blank';goDeeper.rel='noopener';}
+      goDeeper.textContent=(opts.link.label||'Go deeper')+' \u2192';
+      goDeeper.style.display='inline-block';
+    }else{goDeeper.style.display='none';}
+    if(opts.status){
+      stepStatus.textContent=opts.status.text;
+      stepStatus.className='step-status '+(opts.status.kind||'');
+      stepStatus.style.display='block';
+    }else{stepStatus.style.display='none';}
+    if(opts.action){
+      actionBtn.textContent=opts.action.label;
+      actionBtn.style.display='inline-block';
+      actionBtn.onclick=opts.action.fn;
+    }else{actionBtn.style.display='none';actionBtn.onclick=null;}
+    renderExtra(opts.extra);
+    nWrap.classList.remove('fade');
+  },300);
+}
+function showWelcome(){setNarrative(CONFIG.welcomeTitle,CONFIG.welcomeText,{lede:true});}
+
+// ---------- pins & dots ----------
+const pinEls=[],dotEls=[];
+SPOTS.forEach(function(spot,i){
+  const b=document.createElement('button');
+  b.className='pin';b.type='button';
+  b.style.left=spot.x+'%';b.style.top=spot.y+'%';
+  b.setAttribute('aria-label',spot.title);
+  const disc=document.createElement('span');disc.className='disc';
+  if((CONFIG.pinStyle||'numbered')==='numbered'){disc.textContent=i+1;}
+  b.appendChild(disc);
+  if(spot.label){var lb=document.createElement('span');lb.className='pin-label';lb.textContent=spot.label;b.appendChild(lb);}
+  b.addEventListener('click',function(e){e.stopPropagation();onPinClick(i);});
+  stage.appendChild(b);pinEls.push(b);
+
+  const d=document.createElement('button');
+  d.className='dot';d.type='button';
+  d.setAttribute('aria-label',spot.title);
+  d.addEventListener('click',function(){onPinClick(i);});
+  dotsWrap.appendChild(d);dotEls.push(d);
+});
+function updateMarks(){
+  pinEls.forEach(function(el,i){
+    el.classList.toggle('active',i===state.activeIdx);
+    el.classList.toggle('visited',state.visited.has(i));
+  });
+  dotEls.forEach(function(el,i){
+    el.classList.toggle('active',i===state.activeIdx);
+    el.classList.toggle('visited',state.visited.has(i));
+  });
+  counter.textContent=state.visited.size+' / '+SPOTS.length+' explored';
+}
+
+// ---------- focus ----------
+function focusIdx(i,opts){
+  const spot=SPOTS[i];
+  state.activeIdx=i;
+  applyCamera(spot);
+  state.visited.add(i);
+  const o=opts||{};
+  setNarrative(spot.title,spot.text,{link:spot.link,status:o.status,action:o.action,extra:spot.extra});
+  updateMarks();
+  try{history.replaceState(null,'','#'+spot.id);}catch(e){}
+}
+function resetView(){
+  state.activeIdx=-1;applyReset();updateMarks();showWelcome();
+  try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}
+}
+function resetViewSoft(){state.activeIdx=-1;applyReset();updateMarks();}
+
+// ---------- interaction routing ----------
+function onPinClick(i){
+  if(state.building){return;}
+  if(state.mode==='find'){handleFindClick(i);return;}
+  if(state.mode==='tour'){stopTour(false);focusIdx(i);return;}
+  if(state.mode==='walk'){state.walk.idx=i;showWalkStep();return;}
+  focusIdx(i);
+}
+function step(dir){
+  if(state.mode==='find'||state.building){return;}
+  if(state.mode==='walk'){
+    state.walk.idx=(state.walk.idx+dir+SPOTS.length)%SPOTS.length;
+    showWalkStep();return;
+  }
+  const i=state.activeIdx<0?(dir>0?0:SPOTS.length-1):(state.activeIdx+dir+SPOTS.length)%SPOTS.length;
+  if(state.mode==='tour'){state.tour.idx=i;focusIdx(i);armTourTimer();}
+  else{focusIdx(i);}
+}
+prevBtn.addEventListener('click',function(){step(-1);});
+nextBtn.addEventListener('click',function(){step(1);});
+resetBtn.addEventListener('click',function(){
+  if(state.mode==='tour'){stopTour(true);}
+  else if(state.mode==='walk'){exitToExplore();}
+  else{resetView();}
+});
+pinsBtn.addEventListener('click',function(){
+  const hidden=app.classList.toggle('pins-hidden');
+  pinsBtn.textContent=hidden?'Pins off':'Pins on';
+  pinsBtn.setAttribute('aria-pressed',String(!hidden));
+});
+document.addEventListener('keydown',function(e){
+  if(state.building){return;}
+  if(e.key==='Escape'&&fb.open){closeNotebook();return;}
+  if(e.key==='Escape'){
+    if(state.mode==='tour'){stopTour(true);}
+    else if(state.mode==='find'){exitToExplore(true);}
+    else if(state.mode==='walk'){exitToExplore(true);}
+    else{resetView();}
+  }
+  if(e.key==='ArrowRight'){step(1);}
+  if(e.key==='ArrowLeft'){step(-1);}
+});
+function exitToExplore(reset){
+  setMode('explore');
+  if(reset!==false){resetView();}
+}
+
+// ---------- walk mode (user-paced) ----------
+function startWalk(){
+  setMode('walk');
+  state.walk.idx=0;
+  hint.textContent='At your pace';
+  showWalkStep();
+}
+function showWalkStep(){
+  const i=state.walk.idx;
+  const last=i>=SPOTS.length-1;
+  focusIdx(i,{
+    status:{text:'Step '+(i+1)+' of '+SPOTS.length,kind:''},
+    action:{label:last?(CONFIG.finishLabel||'Finish'):(CONFIG.advanceLabel||'Ready to move on'),
+      fn:function(){
+        if(last){finishWalk();}
+        else{state.walk.idx++;showWalkStep();}
+      }}
+  });
+}
+function finishWalk(){
+  setMode('explore');resetViewSoft();
+  setNarrative(CONFIG.completionTitle||'Done.',CONFIG.completionText||'You have seen every point. Keep exploring on your own.',{lede:true});
+}
+
+// ---------- tour mode (auto-paced) ----------
+function readingMs(text){
+  const words=text.trim().split(/\s+/).length;
+  return Math.min(30000,3500+words*240);
+}
+function startTour(){
+  setMode('tour');
+  state.tour.idx=-1;state.tour.paused=false;
+  pauseBtn.textContent='Pause';hint.textContent='Touring';
+  advanceTour();
+}
+function advanceTour(){
+  state.tour.idx++;
+  if(state.tour.idx>=SPOTS.length){
+    stopTour(false);
+    setNarrative(CONFIG.completionTitle||'Tour complete.',CONFIG.completionText||'Every point is yours now. Keep exploring on your own.',{lede:true});
+    resetViewSoft();return;
+  }
+  focusIdx(state.tour.idx);armTourTimer();
+}
+function armTourTimer(){
+  clearTimeout(state.tour.timer);
+  const dur=readingMs(SPOTS[state.tour.idx].text);
+  state.tour.dur=dur;state.tour.startTs=Date.now();
+  runBar(dur);
+  state.tour.timer=setTimeout(advanceTour,dur);
+}
+function runBar(ms){
+  tourBar.style.transition='none';tourBar.style.width='0%';
+  void tourBar.offsetWidth;
+  tourBar.style.transition='width '+ms+'ms linear';
+  tourBar.style.width='100%';
+}
+pauseBtn.addEventListener('click',function(){
+  if(state.mode!=='tour'){return;}
+  if(!state.tour.paused){
+    state.tour.paused=true;clearTimeout(state.tour.timer);
+    state.tour.remaining=Math.max(500,state.tour.dur-(Date.now()-state.tour.startTs));
+    const w=getComputedStyle(tourBar).width;
+    tourBar.style.transition='none';tourBar.style.width=w;
+    pauseBtn.textContent='Resume';hint.textContent='Paused';
+  }else{
+    state.tour.paused=false;
+    tourBar.style.transition='width '+state.tour.remaining+'ms linear';
+    tourBar.style.width='100%';
+    state.tour.startTs=Date.now();state.tour.dur=state.tour.remaining;
+    state.tour.timer=setTimeout(advanceTour,state.tour.remaining);
+    pauseBtn.textContent='Pause';hint.textContent='Touring';
+  }
+});
+function stopTour(reset){
+  clearTimeout(state.tour.timer);
+  tourBar.style.transition='none';tourBar.style.width='0%';
+  setMode('explore');
+  if(reset){resetView();}
+}
+
+// ---------- find mode ----------
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function startFind(){
+  const pool=SPOTS.map(function(s,i){return s.find?i:-1;}).filter(function(i){return i>=0;});
+  if(!pool.length){setNarrative('Find is unavailable.','No find prompts are configured.',{lede:true});return;}
+  setMode('find');
+  state.find.order=shuffle(pool.slice());
+  state.find.pos=0;state.find.solved=false;
+  resetViewSoft();hint.textContent='Find it';
+  askFind();
+}
+function askFind(){
+  const target=SPOTS[state.find.order[state.find.pos]];
+  setNarrative('Find it.',target.find,{status:{text:'Question '+(state.find.pos+1)+' of '+state.find.order.length,kind:''}});
+}
+function handleFindClick(i){
+  if(state.find.solved){return;}
+  const targetIdx=state.find.order[state.find.pos];
+  if(i===targetIdx){
+    state.find.solved=true;
+    state.activeIdx=i;state.visited.add(i);
+    applyCamera(SPOTS[i]);updateMarks();
+    const last=state.find.pos>=state.find.order.length-1;
+    setNarrative(SPOTS[i].title,SPOTS[i].text,{
+      link:SPOTS[i].link,
+      status:{text:'Found it',kind:'good'},
+      action:{label:last?'Finish':'Next question',fn:function(){
+        if(last){finishFind();}
+        else{state.find.pos++;state.find.solved=false;resetViewSoft();askFind();}
+      }}
+    });
+  }else{
+    const el=pinEls[i];
+    el.classList.add('wrong');
+    setTimeout(function(){el.classList.remove('wrong');},450);
+    stepStatus.textContent='Not that one. Look again.';
+    stepStatus.className='step-status bad';
+    stepStatus.style.display='block';
+  }
+}
+function finishFind(){
+  setMode('explore');resetViewSoft();
+  setNarrative('All found.','You located every point from its idea alone. Retrieval is the part that sticks.',{lede:true});
+}
+
+// ---------- deep-dive layers ----------
+function renderExtra(extra){
+  extraHost.innerHTML='';
+  if(!extra){return;}
+  var btn=document.createElement('button');
+  btn.type='button';btn.className='deep-btn';
+  btn.textContent=extra.label||'Go deeper';
+  extraHost.appendChild(btn);
+  if(extra.type==='tabs'){
+    var open=false,panel=null;
+    btn.addEventListener('click',function(){
+      if(open){panel.remove();panel=null;open=false;btn.textContent=extra.label;return;}
+      panel=buildTabs(extra.data);extraHost.appendChild(panel);
+      open=true;btn.textContent='Close';
+    });
+  }else if(extra.type==='notebook'||extra.type==='flipbook'){
+    btn.addEventListener('click',function(){openNotebook(extra.data);});
+  }
+}
+function buildTabs(data){
+  var wrap=document.createElement('div');wrap.className='tabs';
+  var nav=document.createElement('div');nav.className='tab-nav';
+  var body=document.createElement('div');body.className='tab-body';
+  var btns=[];
+  function showTab(i){
+    btns.forEach(function(b,j){b.classList.toggle('on',j===i);});
+    var t=data.tabs[i];body.innerHTML='';
+    var h=document.createElement('h5');h.textContent=t.title;body.appendChild(h);
+    var p=document.createElement('p');p.textContent=t.body;body.appendChild(p);
+    if(t.examples&&t.examples.length){
+      var ul=document.createElement('ul');
+      t.examples.forEach(function(ex){var li=document.createElement('li');li.textContent=ex;ul.appendChild(li);});
+      body.appendChild(ul);
+    }
+  }
+  data.tabs.forEach(function(t,i){
+    var b=document.createElement('button');b.type='button';b.textContent=t.label;
+    b.addEventListener('click',function(){showTab(i);});
+    nav.appendChild(b);btns.push(b);
+  });
+  wrap.appendChild(nav);wrap.appendChild(body);
+  showTab(0);
+  return wrap;
+}
+var fb={pages:[],idx:0,open:false,tabs:[]};
+var nbTabs=document.getElementById('nbTabs'),nbSpiral=document.getElementById('nbSpiral');
+(function(){for(var r=0;r<11;r++){nbSpiral.appendChild(document.createElement('i'));}})();
+function openNotebook(data){
+  fb.pages=data.pages;fb.idx=0;fb.open=true;
+  nbTabs.innerHTML='';fb.tabs=[];
+  fb.pages.forEach(function(p,i){
+    var t=document.createElement('button');t.type='button';t.className='nb-tab';
+    t.textContent=p.tab||('Step '+(i+1));
+    t.addEventListener('click',function(){goStep(i);});
+    nbTabs.appendChild(t);fb.tabs.push(t);
+  });
+  fbOverlay.classList.add('active');
+  paintStep();
+}
+function closeNotebook(){fb.open=false;fbOverlay.classList.remove('active');}
+document.getElementById('fbClose').addEventListener('click',closeNotebook);
+fbOverlay.addEventListener('click',function(e){if(e.target===fbOverlay){closeNotebook();}});
+function goStep(i){
+  if(i===fb.idx){return;}
+  var body=fbPage;
+  body.classList.add('swap');
+  setTimeout(function(){fb.idx=i;paintStep();body.classList.remove('swap');},180);
+}
+function paintStep(){
+  var p=fb.pages[fb.idx];
+  fb.tabs.forEach(function(t,i){
+    t.classList.toggle('on',i===fb.idx);
+    t.classList.toggle('done',i<fb.idx);
+  });
+  fbPage.innerHTML='';
+  var k=document.createElement('div');k.className='fb-kicker';k.textContent=p.kicker||'';
+  var h=document.createElement('h4');h.textContent=p.title;
+  fbPage.appendChild(k);fbPage.appendChild(h);
+  if(p.body){var b=document.createElement('p');b.textContent=p.body;fbPage.appendChild(b);}
+  if(p.template){
+    var pre=document.createElement('pre');pre.className='fb-template';pre.textContent=p.template;
+    fbPage.appendChild(pre);
+  }
+  if(p.example){var ex=document.createElement('div');ex.className='fb-example';ex.textContent=p.example;fbPage.appendChild(ex);}
+  var foot=document.createElement('div');foot.className='fb-foot';
+  var count=document.createElement('span');count.className='fb-count';
+  count.textContent=(fb.idx+1)+' of '+fb.pages.length;
+  var navd=document.createElement('span');navd.className='fb-nav';
+  if(p.template){
+    var cp=document.createElement('button');cp.type='button';cp.className='fb-ghost';cp.textContent='Copy this';
+    cp.addEventListener('click',function(){
+      if(navigator.clipboard){navigator.clipboard.writeText(p.template);}
+      cp.textContent='Copied';setTimeout(function(){cp.textContent='Copy this';},1400);
+    });
+    navd.appendChild(cp);
+  }
+  var prev=document.createElement('button');prev.type='button';prev.className='fb-ghost';prev.textContent='\u2190 Back';
+  prev.disabled=fb.idx===0;
+  prev.addEventListener('click',function(){if(fb.idx>0){goStep(fb.idx-1);}});
+  var next=document.createElement('button');next.type='button';next.className='fb-btn';
+  next.textContent=fb.idx>=fb.pages.length-1?'Done':'Next step \u2192';
+  next.addEventListener('click',function(){
+    if(fb.idx>=fb.pages.length-1){closeNotebook();}
+    else{goStep(fb.idx+1);}
+  });
+  navd.appendChild(prev);navd.appendChild(next);
+  foot.appendChild(count);foot.appendChild(navd);
+  fbPage.appendChild(foot);
+}
+
+// ---------- mode plumbing ----------
+function setMode(m){
+  state.mode=m;
+  app.classList.remove('mode-explore','mode-tour','mode-walk','mode-find');
+  app.classList.add('mode-'+m);
+  Object.keys(modeBtns).forEach(function(k){modeBtns[k].classList.toggle('on',k===m);});
+  if(m==='explore'){hint.textContent=CONFIG.exploreHint||'Tap a point';}
+}
+function switchMode(m){
+  if(m===state.mode){return;}
+  if(state.mode==='tour'){stopTour(false);}
+  if(m==='explore'){exitToExplore();}
+  else if(m==='tour'){startTour();}
+  else if(m==='walk'){startWalk();}
+  else if(m==='find'){startFind();}
+}
+
+// ---------- builder mode ----------
+const params=new URLSearchParams(location.search);
+if(params.get('build')==='1'){initBuilder();}
+function initBuilder(){
+  state.building=true;
+  app.classList.add('building');
+  const crosshair=document.getElementById('crosshair'),frameRect=document.getElementById('frameRect');
+  const bId=document.getElementById('bId'),bTitle=document.getElementById('bTitle'),
+        bText=document.getElementById('bText'),bFind=document.getElementById('bFind'),
+        bLink=document.getElementById('bLink'),bW=document.getElementById('bW'),
+        bH=document.getElementById('bH'),bWv=document.getElementById('bWv'),
+        bHv=document.getElementById('bHv'),bList=document.getElementById('bList'),
+        bOut=document.getElementById('bOut');
+  let pending={x:50,y:50};
+  let working=JSON.parse(JSON.stringify(SPOTS));
+  function drawPreview(){
+    crosshair.style.display='block';
+    crosshair.style.left=pending.x+'%';crosshair.style.top=pending.y+'%';
+    const w=Number(bW.value),h=Number(bH.value);
+    bWv.textContent=w;bHv.textContent=h;
+    frameRect.style.display='block';
+    frameRect.style.left=(pending.x-w/2)+'%';frameRect.style.top=(pending.y-h/2)+'%';
+    frameRect.style.width=w+'%';frameRect.style.height=h+'%';
+  }
+  function exportJson(){
+    const out=JSON.parse(JSON.stringify(CONFIG));
+    out.image='REPLACE_WITH_IMAGE_PATH_OR_DATA_URI';
+    out.spots=working;
+    bOut.value=JSON.stringify(out,null,2);
+  }
+  function renderList(){
+    bList.innerHTML='';
+    working.forEach(function(s,i){
+      const row=document.createElement('div');row.className='spot-row';
+      const span=document.createElement('span');
+      span.textContent=(i+1)+'. '+s.id+' ('+s.x+', '+s.y+')';
+      span.addEventListener('click',function(){
+        pending={x:s.x,y:s.y};
+        bId.value=s.id;bTitle.value=s.title;bText.value=s.text;
+        bFind.value=s.find||'';bLink.value=(s.link&&s.link.url)||'';
+        bW.value=s.frame.w;bH.value=s.frame.h;
+        drawPreview();
+      });
+      const del=document.createElement('button');del.type='button';del.textContent='\u2715';
+      del.addEventListener('click',function(){working.splice(i,1);renderList();exportJson();});
+      row.appendChild(span);row.appendChild(del);bList.appendChild(row);
+    });
+  }
+  stage.addEventListener('click',function(e){
+    const r=stage.getBoundingClientRect();
+    pending.x=Math.round((e.clientX-r.left)/r.width*1000)/10;
+    pending.y=Math.round((e.clientY-r.top)/r.height*1000)/10;
+    drawPreview();
+  });
+  bW.addEventListener('input',drawPreview);
+  bH.addEventListener('input',drawPreview);
+  document.getElementById('bTest').addEventListener('click',function(){
+    applyCamera({x:pending.x,y:pending.y,frame:{w:Number(bW.value),h:Number(bH.value)}});
+  });
+  document.getElementById('bReset').addEventListener('click',applyReset);
+  document.getElementById('bAdd').addEventListener('click',function(){
+    if(!bId.value.trim()){bId.focus();return;}
+    const spot={id:bId.value.trim(),x:pending.x,y:pending.y,
+      frame:{w:Number(bW.value),h:Number(bH.value)},
+      title:bTitle.value.trim(),text:bText.value.trim(),
+      find:bFind.value.trim()||null,
+      link:bLink.value.trim()?{label:'Go deeper',url:bLink.value.trim()}:null};
+    const existing=working.findIndex(function(s){return s.id===spot.id;});
+    if(existing>=0){working[existing]=spot;}else{working.push(spot);}
+    renderList();exportJson();
+  });
+  document.getElementById('bCopy').addEventListener('click',function(){
+    bOut.select();
+    try{navigator.clipboard.writeText(bOut.value);}catch(e){document.execCommand('copy');}
+  });
+  renderList();exportJson();drawPreview();
+}
+
+// ---------- boot ----------
+function boot(){
+  computeLayout();
+  updateMarks();
+  showWelcome();
+  setMode('explore');
+  const want=params.get('spot')||location.hash.replace('#','');
+  if(want&&!state.building){
+    const i=SPOTS.findIndex(function(s){return s.id===want;});
+    if(i>=0){setTimeout(function(){focusIdx(i);},450);}
+  }
+  const m=params.get('mode');
+  if(m&&MODES.indexOf(m)>=0&&m!=='explore'&&!state.building){setTimeout(function(){switchMode(m);},600);}
+}
+img.addEventListener('load',boot);
+img.src=CONFIG.image;
+if(img.complete&&img.naturalWidth){boot();}
+let rT;window.addEventListener('resize',function(){clearTimeout(rT);rT=setTimeout(computeLayout,120);});
+})();
+</script>
+
+<script>
+/* 2026-07 canonized: config-driven disclaimer gate and spoke guard.
+   Hub page: set CONFIG.gate = {cards:[{kicker,title,body},...], checkbox:"...", button:"..."}.
+   Spoke pages: set CONFIG.gateGuard = "../" (redirects ungated visitors to the hub; ?build=1 bypasses). */
+(function(){
+"use strict";
+var KEY='cc_gate_ok';
+var cfg; try{cfg=JSON.parse(document.getElementById('room-config').textContent);}catch(e){return;}
+function accepted(){try{return sessionStorage.getItem(KEY)==='1';}catch(e){return false;}}
+if(!cfg.gate){
+  if(cfg.gateGuard && !accepted() && !/build=1/.test(location.search)){
+    try{location.replace(cfg.gateGuard);}catch(e){}
+  }
+  return;
+}
+if(accepted()){return;}
+var g=cfg.gate, cards=g.cards||[];
+if(!cards.length){return;}
+var gate=document.createElement('div');gate.id='ccGate';
+gate.setAttribute('role','dialog');gate.setAttribute('aria-modal','true');
+gate.setAttribute('aria-label','Read before you begin');
+var frame=document.createElement('div');frame.className='g-frame';gate.appendChild(frame);
+var cardEls=[],dotEls=[];
+function el(tag,cls,txt){var n=document.createElement(tag);if(cls)n.className=cls;if(txt)n.textContent=txt;return n;}
+cards.forEach(function(c,i){
+  var card=el('div','g-card');card.hidden=i!==0;
+  card.appendChild(el('div','g-kicker',c.kicker||''));
+  card.appendChild(el('h2',null,c.title||''));
+  card.appendChild(el('p',null,c.body||''));
+  var last=i===cards.length-1;
+  if(last){
+    var lab=el('label','g-check');
+    var cb=document.createElement('input');cb.type='checkbox';cb.id='gAgree';
+    lab.appendChild(cb);lab.appendChild(document.createTextNode(' '+(g.checkbox||'I have read this.')));
+    card.appendChild(lab);
+    var enter=el('button','g-btn',g.button||'Enter');enter.id='gEnter';enter.disabled=true;enter.type='button';
+    card.appendChild(enter);
+    cb.addEventListener('change',function(){enter.disabled=!cb.checked;});
+    enter.addEventListener('click',function(){try{sessionStorage.setItem(KEY,'1');}catch(e){}gate.remove();});
+  }
+  var nav=el('div','g-nav');
+  if(i>0){var back=el('button','g-btn g-back','Back');back.type='button';
+    back.addEventListener('click',function(){show(i-1);});nav.appendChild(back);}
+  if(!last){var next=el('button','g-btn','Next');next.type='button';
+    next.addEventListener('click',function(){show(i+1);});nav.appendChild(next);}
+  if(nav.children.length){card.appendChild(nav);}
+  frame.appendChild(card);cardEls.push(card);
+});
+var dots=el('div','g-dots');
+cards.forEach(function(_,i){var d=el('span','g-dot');dots.appendChild(d);dotEls.push(d);});
+frame.appendChild(dots);
+function show(i){
+  cardEls.forEach(function(c,j){c.hidden=j!==i;});
+  dotEls.forEach(function(d,j){d.classList.toggle('on',j<=i);});
+  var c=cardEls[i],f=c.querySelector('#gAgree')||c.querySelector('.g-btn:not(.g-back)')||c.querySelector('button,input');
+  if(f)f.focus();
+}
+document.body.appendChild(gate);
+show(0);
+})();
+</script>
+</body>
+</html>
